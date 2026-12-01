@@ -3,7 +3,7 @@
 # their lockfile mise.lock.
 [tools]
 hk = "2.14.0"
-jactionlint = "2.6.0"
+jactionlint = "2.7.0"
 ruff = "0.17.6"
 shellcheck = "0.11.0"
 shfmt = "3.14.1"
