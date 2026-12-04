@@ -9,3 +9,7 @@
 repository = "steading-ai/skift"
 workflow = ".github/workflows/release.yml"
 image = "ghcr.io/steading-ai/skift"
+
+[horizon]
+repository = "steading-ai/horizon"
+workflow = ".github/workflows/release.yml"
