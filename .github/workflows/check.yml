@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       # Every tool comes from mise.toml, at the version a developer runs.
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.5.0
         with:
           cache: false
       - name: Lint
