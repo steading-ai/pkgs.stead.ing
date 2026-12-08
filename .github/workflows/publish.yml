@@ -39,20 +39,62 @@ on: # yamllint disable-line rule:truthy
 
 permissions: {}
 
-# Every run reads and rewrites the same histories, so one at a time, and
-# none cancelled part way.
+# A promote or yank can wait hours for approval, so it doesn't share the
+# schedule's group; the publish job's own group keeps the two from writing
+# the histories at once.
 concurrency:
-  group: publish
+  group: publish-${{ (inputs.action || 'sync') == 'sync' && 'sync' || 'manual' }}
   cancel-in-progress: false
 
 jobs:
+  # promote and yank are a person's decision. A component's release starts
+  # this workflow through the steading-pkgs-dispatch App, whose token is
+  # for sync alone, so a run an App starts gets no further than this.
+  person:
+    if: (inputs.action || 'sync') != 'sync'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Refuse an App
+        if: github.event.sender.type != 'User'
+        env:
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          echo "::error::$SENDER may start sync only; promote and yank are started by a person"
+          exit 1
+
+  # Waits for a maintainer to approve the promote or yank in the approval
+  # environment, which holds no secret.
+  approve:
+    needs: person
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment: approval
+    permissions: {}
+    steps:
+      - name: Approved
+        env:
+          ACTION: ${{ inputs.action }}
+          COMPONENT: ${{ inputs.component }}
+          VERSION: ${{ inputs.version }}
+        run: echo "$ACTION $COMPONENT $VERSION approved"
+
   # The only job that may reference the publish environment, which holds
-  # the signing key and the bucket's token and deploys only from main.
+  # the signing key and the bucket's token and deploys only from main. A
+  # sync runs at once; anything else only once it has been approved.
   publish:
+    needs: approve
+    if: ${{ !cancelled() && ((inputs.action || 'sync') == 'sync' || needs.approve.result == 'success') }}
     runs-on: ubuntu-26.04
     container: docker.io/library/fedora:46@sha256:78bb31de333664aa76c4bf54306791cd294c0bd4fbcfc4346e2286261de544c4
     timeout-minutes: 30
     environment: publish
+    # Every run reads and rewrites the same histories, so one at a time,
+    # and none cancelled part way.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
     permissions:
       contents: read
     env:
@@ -107,8 +149,14 @@ jobs:
   # holds, read from the published histories. No key, no bucket token.
   images:
     needs: publish
+    # Stated, because a sync skips approve, and a job's default condition
+    # would skip it too after any skipped job before it.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    concurrency:
+      group: images
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write # move tags on images this repository has write access to
