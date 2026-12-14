@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -864,16 +865,26 @@ def manifest_digest(reference: str) -> str | None:
     return "sha256:" + hashlib.sha256(result.stdout).hexdigest()
 
 
+def fetch_history(component: str, base_url: str) -> History:
+    """The published history, empty for a component nothing has been published for."""
+    request = urllib.request.Request(
+        f"{base_url}/channels/{component}.json",
+        headers={"User-Agent": "steading-ai/pkgs.stead.ing"},
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            return History.load(component, json.load(response))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return History.load(component, None)
+        raise
+
+
 def reconcile_images(components: list[Component], base_url: str, dry_run: bool) -> None:
     for component in components:
         if not component.image:
             continue
-        request = urllib.request.Request(
-            f"{base_url}/channels/{component.name}.json",
-            headers={"User-Agent": "steading-ai/pkgs.stead.ing"},
-        )
-        with urllib.request.urlopen(request) as response:
-            history = History.load(component.name, json.load(response))
+        history = fetch_history(component.name, base_url)
         for tag, version in sorted(image_tags(history).items()):
             source = f"docker://{component.image}:{version}"
             target = f"docker://{component.image}:{tag}"

@@ -1,7 +1,13 @@
 """Specs for the rules pkgs.py decides by: promotion, yanks and image tags."""
 
 import datetime as dt
+import functools
+import http.server
+import json
+import tempfile
+import threading
 import unittest
+import urllib.error
 from pathlib import Path
 
 import pkgs
@@ -115,6 +121,51 @@ class ImageTags(unittest.TestCase):
 
     def test_no_stable_build_means_no_tags(self):
         self.assertEqual(pkgs.image_tags(history(("1.0.0", 1, False, False))), {})
+
+
+class PublishedHistory(unittest.TestCase):
+    """What the images job reads back from the published site."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.root / "channels").mkdir()
+        self.failing = False
+        test = self
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def do_GET(self):
+                if test.failing:
+                    self.send_error(500)
+                else:
+                    super().do_GET()
+
+            def log_message(self, *args):
+                pass
+
+        handler = functools.partial(Handler, directory=self.root)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.base_url = f"http://127.0.0.1:{server.server_port}"
+
+    def test_a_listed_component_with_nothing_published_has_no_tags(self):
+        h = pkgs.fetch_history("mill", self.base_url)
+        self.assertEqual(h.versions, {})
+        self.assertEqual(pkgs.image_tags(h), {})
+
+    def test_a_published_history_is_read(self):
+        data = history(("1.0.0", 100, True, False)).dump(T0)
+        (self.root / "channels" / "skift.json").write_text(json.dumps(data))
+        h = pkgs.fetch_history("skift", self.base_url)
+        self.assertEqual(pkgs.image_tags(h)["stable"], "1.0.0")
+
+    def test_any_other_failure_is_raised(self):
+        self.failing = True
+        with self.assertRaises(urllib.error.HTTPError) as raised:
+            pkgs.fetch_history("skift", self.base_url)
+        raised.exception.close()
+        self.assertEqual(raised.exception.code, 500)
 
 
 class HistoryShape(unittest.TestCase):
