@@ -4,6 +4,6 @@
 [tools]
 hk = "2.16.0"
 jactionlint = "2.7.1"
-ruff = "0.17.6"
+ruff = "0.17.7"
 shellcheck = "0.11.0"
 shfmt = "3.15.0"
