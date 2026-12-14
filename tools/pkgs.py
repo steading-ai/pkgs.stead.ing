@@ -875,9 +875,10 @@ def fetch_history(component: str, base_url: str) -> History:
         with urllib.request.urlopen(request) as response:
             return History.load(component, json.load(response))
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return History.load(component, None)
-        raise
+        if e.code != 404:
+            raise
+        e.close()
+        return History.load(component, None)
 
 
 def reconcile_images(components: list[Component], base_url: str, dry_run: bool) -> None:
