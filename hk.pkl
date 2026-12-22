@@ -5,7 +5,7 @@ import "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Builtin
 // when a file it covers is selected. CI runs `hk check --all`; `hk fix`
 // applies the fixes the tools offer.
 local linters = new Mapping<String, Step> {
-    ["jactionlint"] = Builtins.jactionlint
+    ["arbitre"] = Builtins.arbitre
     ["shellcheck"] = Builtins.shellcheck
     ["shfmt"] = Builtins.shfmt
     ["ruff"] = Builtins.ruff
